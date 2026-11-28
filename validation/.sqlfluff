@@ -1,0 +1,11 @@
+[sqlfluff]
+dialect = snowflake
+templater = raw
+max_line_length = 100
+indent_unit = space
+tab_space_size = 4
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = upper
+[sqlfluff:rules:references.keywords]
+ignore_words = environment
