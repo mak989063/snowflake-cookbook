@@ -2,18 +2,36 @@
 
 set -euo pipefail
 
-# Verify that exactly one deployment audit record exists.
+# Usage: verify_deployment.sh <github_run_id> [environment]
 
-RUN_ID="${1:?Usage: verify_deployment.sh <github_run_id>}"
+RUN_ID="${1:?Usage: verify_deployment.sh <github_run_id> [environment]}"
 ENVIRONMENT="${2:-DEV}"
 
-echo "Starting deployment verification..."
+# Validate inputs before using them in SQL.
+if [[ ! "$RUN_ID" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "ERROR: Invalid pipeline run ID."
+    exit 1
+fi
+
+if [[ ! "$ENVIRONMENT" =~ ^(DEV|QA|PROD)$ ]]; then
+    echo "ERROR: Invalid deployment environment: ${ENVIRONMENT}"
+    exit 1
+fi
+
+echo "Starting Snowflake deployment verification..."
 echo "Pipeline Run ID: ${RUN_ID}"
 echo "Environment: ${ENVIRONMENT}"
 
-RESULT=$(snow sql -c devops_ci \
-  --format JSON_EXT \
-  -q "
+# Use a named connection locally, or environment-based authentication in CI.
+SNOW_CMD=(snow sql)
+
+if [[ -n "${SNOWFLAKE_CONNECTION_NAME:-}" ]]; then
+    SNOW_CMD+=(-c "$SNOWFLAKE_CONNECTION_NAME")
+fi
+
+RESULT=$("${SNOW_CMD[@]}" \
+    --format JSON_EXT \
+    -q "
 SELECT COUNT(*) AS DEPLOYMENT_COUNT
 FROM DEVOPS_LAB_DB.RAW.GITHUB_ACTIONS_DEPLOYMENT
 WHERE PIPELINE_RUN_ID = '${RUN_ID}'
@@ -23,9 +41,10 @@ WHERE PIPELINE_RUN_ID = '${RUN_ID}'
 COUNT=$(printf '%s' "$RESULT" | jq -r '.[0].DEPLOYMENT_COUNT // empty')
 
 if [[ "$COUNT" == "1" ]]; then
-    echo "PASS: Deployment verification successful."
-    exit 0
+    echo "PASS: Exactly one deployment audit record found."
+    echo "Deployment verification successful for run ${RUN_ID}."
 else
-    echo "FAIL: Expected exactly one deployment record. Found: ${COUNT:-invalid result}"
+    echo "FAIL: Expected exactly one deployment record."
+    echo "Actual record count: ${COUNT:-invalid result}"
     exit 1
 fi
