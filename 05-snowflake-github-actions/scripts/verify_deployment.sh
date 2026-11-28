@@ -26,7 +26,11 @@ echo "Environment: ${ENVIRONMENT}"
 SNOW_CMD=(snow sql)
 
 if [[ -n "${SNOWFLAKE_CONNECTION_NAME:-}" ]]; then
+    # Local execution: use the saved connection.
     SNOW_CMD+=(-c "$SNOWFLAKE_CONNECTION_NAME")
+else
+    # CI execution: use environment-based temporary connection.
+    SNOW_CMD+=(--temporary-connection)
 fi
 
 RESULT=$("${SNOW_CMD[@]}" \
